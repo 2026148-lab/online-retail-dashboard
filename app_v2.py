@@ -1,19 +1,30 @@
+
 import streamlit as st
 import pandas as pd
+import plotly.express as px
+from pathlib import Path
 
+# PAGE CONFIGURATION
 st.set_page_config(
     page_title="Online Retail Dashboard",
     layout="wide"
 )
 
-st.title("Online Retail Analytics Dashboard")
-st.caption("UCI Online Retail II | Audience: 18–35 years")
+# FILE PATHS
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
 
+# LOAD DATA
 df = pd.read_csv(
-    "data/retail_dashboard.csv",
+    DATA_DIR / "retail_dashboard.csv",
     dtype={"Invoice": str, "StockCode": str}
 )
 
+# TITLE
+st.title("Online Retail Analytics Dashboard")
+st.caption("UCI Online Retail II | Designed for adult users (18+)")
+
+# SIDEBAR FILTERS
 countries = sorted(df["Country"].dropna().unique())
 
 country = st.sidebar.selectbox(
@@ -22,7 +33,7 @@ country = st.sidebar.selectbox(
 )
 
 if country != "All Countries":
-    df = df[df["Country"] == country]
+    df = df[df["Country"] == country].copy()
 
 # DATE RANGE FILTER
 df["InvoiceDate"] = pd.to_datetime(
@@ -41,13 +52,11 @@ date_range = st.sidebar.date_input(
 
 if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
     start_date, end_date = date_range
-
     df = df[
-        df["InvoiceDate"].dt.date.between(
-            start_date, end_date
-        )
+        df["InvoiceDate"].dt.date.between(start_date, end_date)
     ]
 
+# TABS
 tab1, tab2, tab3, tab4 = st.tabs([
     "Retail Overview",
     "ML Suitability",
@@ -55,22 +64,12 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "Market Basket Analysis"
 ])
 
+# RETAIL OVERVIEW
 with tab1:
     st.header("Retail Overview")
+
     st.metric("Total Orders", df["Invoice"].nunique())
 
-with tab2:
-    st.header("Machine Learning Suitability")
-
-with tab3:
-    st.header("Recommendation Models")
-
-with tab4:
-    st.header("Market Basket Analysis")
-
-
-# RETAIL OVERVIEW CHARTS
-with tab1:
     st.subheader("Retail Statistics")
 
     basket = df.groupby("Invoice")["StockCode"].nunique()
@@ -86,9 +85,6 @@ with tab1:
         .nlargest(10)
         .sort_values()
     )
-
-    
-    import plotly.express as px
 
     top_df = top_products.reset_index(name="Orders")
 
@@ -110,13 +106,12 @@ with tab1:
 
     st.plotly_chart(fig, use_container_width=True)
 
-
     st.subheader("Monthly Order Trends")
 
-    dates = pd.to_datetime(df["InvoiceDate"])
-
     monthly = (
-        df.assign(Month=dates.dt.to_period("M").astype(str))
+        df.assign(
+            Month=df["InvoiceDate"].dt.to_period("M").astype(str)
+        )
         .groupby("Month")["Invoice"]
         .nunique()
         .sort_index()
@@ -125,11 +120,11 @@ with tab1:
     st.line_chart(monthly)
 
 
-# ML SUITABILITY TAB
+# ML SUITABILITY
 with tab2:
-    st.subheader("Dataset Suitability for Machine Learning")
+    st.header("Machine Learning Suitability")
 
-    stats = pd.read_csv("data/ml_stats.csv").iloc[0]
+    stats = pd.read_csv(DATA_DIR / "ml_stats.csv").iloc[0]
 
     c1, c2, c3, c4 = st.columns(4)
 
@@ -156,12 +151,41 @@ with tab2:
         "and are not affected by the country filter."
     )
 
+    st.subheader("Customer Purchase Behaviour")
 
-# RECOMMENDATION MODELS TAB
+    known = df.dropna(subset=["Customer ID"])
+
+    customer_orders = (
+        known.groupby("Customer ID")["Invoice"].nunique()
+    )
+
+    one_order = (customer_orders == 1).sum()
+    repeat_orders = (customer_orders >= 2).sum()
+
+    repeat_data = pd.DataFrame({
+        "Customer Group": ["One Order", "Two or More Orders"],
+        "Customers": [one_order, repeat_orders]
+    })
+
+    st.bar_chart(
+        repeat_data,
+        x="Customer Group",
+        y="Customers"
+    )
+
+    st.caption(
+        "Based on customers with known IDs in "
+        "the currently selected country."
+    )
+
+
+# RECOMMENDATION MODELS
 with tab3:
+    st.header("Recommendation Models")
+
     st.subheader("User-User vs Item-Item Performance")
 
-    models = pd.read_csv("data/model_results.csv")
+    models = pd.read_csv(DATA_DIR / "model_results.csv")
 
     metrics = ["User-User", "Item-Item"]
 
@@ -185,6 +209,7 @@ with tab3:
     ].iloc[0]
 
     c1, c2 = st.columns(2)
+
     c1.metric("User-User", f"{selected['User-User']:.4f}")
     c2.metric("Item-Item", f"{selected['Item-Item']:.4f}")
 
@@ -194,15 +219,18 @@ with tab3:
     )
 
 
-# MARKET BASKET ANALYSIS TAB
+# MARKET BASKET ANALYSIS
 with tab4:
+    st.header("Market Basket Analysis")
+
     st.subheader("Apriori vs ECLAT")
 
-    perf = pd.read_csv("data/performance.csv")
+    perf = pd.read_csv(DATA_DIR / "performance.csv")
 
     st.dataframe(perf, hide_index=True)
 
     st.subheader("Execution Time")
+
     st.bar_chart(
         perf,
         x="Algorithm",
@@ -210,6 +238,7 @@ with tab4:
     )
 
     st.subheader("Peak Traced Memory")
+
     st.bar_chart(
         perf,
         x="Algorithm",
@@ -218,7 +247,7 @@ with tab4:
 
     st.subheader("Association Rules")
 
-    rules = pd.read_csv("data/association_rules.csv")
+    rules = pd.read_csv(DATA_DIR / "association_rules.csv")
 
     confidence = st.slider(
         "Minimum Confidence",
@@ -241,9 +270,8 @@ with tab4:
         "The country filter does not change these results."
     )
 
-
-with tab4:
     st.subheader("Support vs Confidence")
+
     st.scatter_chart(
         filtered,
         x="support",
@@ -251,65 +279,23 @@ with tab4:
         color="lift",
         height=450
     )
+
     st.caption(
         "Each point represents an association rule. "
         "Colour indicates the lift value."
     )
 
-
-
-
-
-
-
-
-
-
-# TOP ASSOCIATION RULES CHART
-with tab4:
     st.subheader("Top 10 Association Rules by Lift")
 
     top10 = filtered.nlargest(10, "lift").copy()
 
     top10["Rule"] = (
         top10["Antecedent Name"].str.slice(0, 25)
-        + " → " +
-        top10["Consequent Name"].str.slice(0, 25)
+        + " → "
+        + top10["Consequent Name"].str.slice(0, 25)
     )
 
     st.bar_chart(
         top10.set_index("Rule")["lift"].sort_values(),
         horizontal=True
-    )
-
-
-
-
-with tab2:
-    st.subheader("Customer Purchase Behaviour")
-    known = df.dropna(subset=["Customer ID"])
-    customer_orders = (
-        known.groupby("Customer ID")["Invoice"]
-        .nunique()
-    )
-
-    one_order = (customer_orders == 1).sum()
-    repeat_orders = (customer_orders >= 2).sum()
-
-    repeat_data = pd.DataFrame({
-        "Customer Group": [
-            "One Order",
-            "Two or More Orders"
-        ],
-        "Customers": [one_order, repeat_orders]
-    })
-    st.bar_chart(
-        repeat_data,
-        x="Customer Group",
-        y="Customers"
-    )
-
-    st.caption(
-        "Based on customers with known IDs in "
-        "the currently selected country."
     )
