@@ -1,0 +1,3 @@
+Algorithm,Execution Time (s),Peak Traced Memory (MB),Frequent Itemsets
+Apriori,0.6281360419999942,25.28388214111328,332
+ECLAT,0.4190173329999993,28.846134185791016,332
